@@ -25,6 +25,7 @@ const unsigned long EMPTY_BEEP_MS = 500;
 const Note FULL_NOTES[] = {{1047, 100}, {0, 60}, {1319, 160}};
 const Tune FULL_TUNE{FULL_NOTES, sizeof FULL_NOTES / sizeof FULL_NOTES[0], 1};
 const unsigned long SMS_RETRY_MS = 30000;
+const unsigned long WIFI_RETRY_MS = 60000;
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 uint8_t oledAddress = OLED_ADDRESSES[0];
@@ -44,6 +45,7 @@ const time_t EARLIEST_SYNCED_TIME = 1600000000;
 bool isOnline = false;
 bool isScreenBright = true;
 bool isOtaStarted = false;
+unsigned long offlineSinceMs = 0;
 time_t drawnMinute = 0;
 
 String clockText() {
@@ -169,6 +171,7 @@ void loop() {
   const bool isOnlineNow = WiFi.status() == WL_CONNECTED;
   const time_t minuteNow = time(nullptr) / 60;
   if (isOnlineNow != isOnline || minuteNow != drawnMinute) {
+    if (isOnlineNow != isOnline && !isOnlineNow) offlineSinceMs = millis();
     isOnline = isOnlineNow;
     // The update listener announces itself on the network, so it can only start once Wi-Fi is up.
     if (isOnline && !isOtaStarted) {
@@ -177,6 +180,14 @@ void loop() {
     }
     drawnMinute = minuteNow;
     drawScreen();
+  }
+
+  // The SDK's own auto-reconnect can give up for good (e.g. after the router reboots on another channel).
+  if (!isOnline && millis() - offlineSinceMs >= WIFI_RETRY_MS) {
+    offlineSinceMs = millis();
+    Serial.println("wifi: still offline, restarting connection");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
 
   const bool wasLow = waterLow.value();
