@@ -37,7 +37,7 @@ const Note* playingNote = &SILENCE;
 
 bool readWaterLow() { return digitalRead(FLOAT_PIN) == PIN_LEVEL_WHEN_WATER_LOW; }
 
-const char* levelLabel() { return waterLow.value() ? "EMPTY" : "FULL"; }
+const char* levelLabel() { return waterLow.value() ? "LOW" : "ABOVE LOW"; }
 
 const char* const TIMEZONE = "EAT-3";
 const time_t EARLIEST_SYNCED_TIME = 1600000000;
@@ -80,10 +80,10 @@ void drawScreen() {
   if (!isOledAt(oledAddress)) connectOled();
   display.clearDisplay();
   // The panel's top 16 rows are yellow and the rest blue, so the level and status stay inside the yellow band.
-  display.setTextSize(2);
-  display.setCursor(0, 0);
-  display.print(levelLabel());
+  // Small text keeps the 9-character level label clear of the status on the right.
   display.setTextSize(1);
+  display.setCursor(0, 4);
+  display.print(levelLabel());
   display.setCursor(86, 4);
   display.print(isOnline ? "ONLINE" : "OFFLINE");
   display.setTextSize(4);
@@ -113,7 +113,7 @@ bool sendLowWaterSms() {
   String recipients = SMS_TO_DIGITS;
   recipients.replace(" ", "");
   recipients.replace(",", "%2C%2B");
-  const int status = http.POST("username=" AT_USERNAME "&to=%2B" + recipients + "&message=Water+tank+is+EMPTY");
+  const int status = http.POST("username=" AT_USERNAME "&to=%2B" + recipients + "&message=Water+tank+is+LOW");
   const String response = http.getString();
   Serial.printf("%s sms status %d: %s\n", clockText().c_str(), status, response.c_str());
   http.end();
