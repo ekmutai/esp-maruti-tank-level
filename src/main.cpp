@@ -25,6 +25,7 @@ const unsigned long EMPTY_BEEP_MS = 500;
 const Note FULL_NOTES[] = {{1047, 100}, {0, 60}, {1319, 160}};
 const Tune FULL_TUNE{FULL_NOTES, sizeof FULL_NOTES / sizeof FULL_NOTES[0], 1};
 const unsigned long SMS_RETRY_MS = 30000;
+const unsigned long WIFI_RETRY_MS = 60000;
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 uint8_t oledAddress = OLED_ADDRESSES[0];
@@ -36,7 +37,7 @@ const Note* playingNote = &SILENCE;
 
 bool readWaterLow() { return digitalRead(FLOAT_PIN) == PIN_LEVEL_WHEN_WATER_LOW; }
 
-const char* levelLabel() { return waterLow.value() ? "EMPTY" : "FULL"; }
+const char* levelLabel() { return waterLow.value() ? "LOW" : "ABOVE LOW"; }
 
 const char* const TIMEZONE = "EAT-3";
 const time_t EARLIEST_SYNCED_TIME = 1600000000;
@@ -44,6 +45,7 @@ const time_t EARLIEST_SYNCED_TIME = 1600000000;
 bool isOnline = false;
 bool isScreenBright = true;
 bool isOtaStarted = false;
+unsigned long offlineSinceMs = 0;
 time_t drawnMinute = 0;
 
 String clockText() {
@@ -78,10 +80,10 @@ void drawScreen() {
   if (!isOledAt(oledAddress)) connectOled();
   display.clearDisplay();
   // The panel's top 16 rows are yellow and the rest blue, so the level and status stay inside the yellow band.
-  display.setTextSize(2);
-  display.setCursor(0, 0);
-  display.print(levelLabel());
+  // Small text keeps the 9-character level label clear of the status on the right.
   display.setTextSize(1);
+  display.setCursor(0, 4);
+  display.print(levelLabel());
   display.setCursor(86, 4);
   display.print(isOnline ? "ONLINE" : "OFFLINE");
   display.setTextSize(4);
@@ -111,7 +113,7 @@ bool sendLowWaterSms() {
   String recipients = SMS_TO_DIGITS;
   recipients.replace(" ", "");
   recipients.replace(",", "%2C%2B");
-  const int status = http.POST("username=" AT_USERNAME "&to=%2B" + recipients + "&message=Water+tank+is+EMPTY");
+  const int status = http.POST("username=" AT_USERNAME "&to=%2B" + recipients + "&message=Water+tank+is+LOW");
   const String response = http.getString();
   Serial.printf("%s sms status %d: %s\n", clockText().c_str(), status, response.c_str());
   http.end();
@@ -169,6 +171,7 @@ void loop() {
   const bool isOnlineNow = WiFi.status() == WL_CONNECTED;
   const time_t minuteNow = time(nullptr) / 60;
   if (isOnlineNow != isOnline || minuteNow != drawnMinute) {
+    if (isOnlineNow != isOnline && !isOnlineNow) offlineSinceMs = millis();
     isOnline = isOnlineNow;
     // The update listener announces itself on the network, so it can only start once Wi-Fi is up.
     if (isOnline && !isOtaStarted) {
@@ -177,6 +180,14 @@ void loop() {
     }
     drawnMinute = minuteNow;
     drawScreen();
+  }
+
+  // The SDK's own auto-reconnect can give up for good (e.g. after the router reboots on another channel).
+  if (!isOnline && millis() - offlineSinceMs >= WIFI_RETRY_MS) {
+    offlineSinceMs = millis();
+    Serial.println("wifi: still offline, restarting connection");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
 
   const bool wasLow = waterLow.value();
