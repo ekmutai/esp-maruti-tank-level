@@ -24,11 +24,55 @@ D6 is the midpoint of the R3/R2 divider:
 
 The firmware treats HIGH on D6 as "water low" (`PIN_LEVEL_WHEN_WATER_LOW` in `src/main.cpp`). A broken float wire or a dead 5V rail therefore reads as a full tank and raises no alarm.
 
+## Setup
+
+### 1. PlatformIO
+
+```
+python3 -m venv ~/.platformio/penv
+~/.platformio/penv/bin/pip install platformio
+```
+
+The first build downloads the ESP8266 toolchain and the libraries listed in `platformio.ini`.
+
+### 2. Secrets
+
+```
+cp include/secrets.h.example include/secrets.h
+```
+
+Fill in the Wi-Fi name and password (2.4 GHz only), then the values from steps 3 and 4. Generate the update password with `openssl rand -hex 16`.
+
+### 3. Blynk
+
+In the [Blynk console](https://blynk.cloud):
+
+1. Developer Zone → Templates → New Template. Hardware `ESP8266`, connection type `WiFi`.
+2. In the template, Datastreams → New Datastream → Virtual Pin. Name `Level`, pin `V1`, data type `String`.
+3. Web Dashboard → drag in a Label widget and set its datastream to `Level (V1)`. Save the template.
+4. Devices → New Device → From template.
+5. Open the device's Device Info tab and copy `BLYNK_TEMPLATE_ID`, `BLYNK_TEMPLATE_NAME` and `BLYNK_AUTH_TOKEN` into `include/secrets.h`.
+
+The phone app has its own dashboard: open the device, enter edit mode, add a Labeled Value widget and point it at `Level (V1)`.
+
+### 4. Africa's Talking
+
+1. Create an app at [account.africastalking.com](https://account.africastalking.com). Its username is `AT_USERNAME`.
+2. Settings → API Key → generate. This is `AT_API_KEY`. A new key can take several minutes to start working and returns 401 until then.
+3. Top up the app's SMS credit.
+4. Put the recipient numbers in `SMS_TO_DIGITS`.
+
+A recipient that returns `UserInBlacklist` has opted out of messages from the sender and has to opt back in with their mobile operator.
+
 ## Build and flash
+
+Connect the board over USB (it needs the CH340 driver on older systems), then:
 
 ```
 ~/.platformio/penv/bin/pio run -t upload
 ```
+
+To watch the log, run `~/.platformio/penv/bin/pio device monitor`. Opening the serial port restarts the board.
 
 Over Wi-Fi, from a computer on the same network as the board:
 
